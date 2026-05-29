@@ -35,9 +35,9 @@ const SQRT_3 := 1.7320508075688772
 		_queue_generate()
 
 @export_group("Sphere")
-@export_range(0, 6, 1) var sphere_subdivisions := 2:
+@export var sphere_subdivisions := 2:
 	set(value):
-		sphere_subdivisions = value
+		sphere_subdivisions = maxi(0, value)
 		_queue_generate()
 @export_range(0.25, 100.0, 0.25) var sphere_radius := 5.0:
 	set(value):
@@ -60,6 +60,10 @@ const SQRT_3 := 1.7320508075688772
 @export var show_wire := true:
 	set(value):
 		show_wire = value
+		_queue_generate()
+@export var flip_normals := false:
+	set(value):
+		flip_normals = value
 		_queue_generate()
 @export var surface_material: Material:
 	set(value):
@@ -143,7 +147,7 @@ func _build_plane_arrays() -> Dictionary:
 			for corner in corners:
 				inset_corners.append(center.lerp(corner, cell_fill))
 
-			_append_cell_triangles(vertices, normals, colors, center, inset_corners, Vector3.UP, color, false)
+			_append_cell_triangles(vertices, normals, colors, center, inset_corners, Vector3.UP, color, false, false)
 			_append_cell_lines(line_vertices, line_colors, inset_corners, Color(0.05, 0.08, 0.07, 0.82))
 
 	return {
@@ -203,7 +207,7 @@ func _build_sphere_arrays() -> Dictionary:
 			var corner: Vector3 = face_centers[face_index]
 			corners.append(center.slerp(corner, cell_fill).normalized() * sphere_radius)
 
-		_append_cell_triangles(vertices, normals, colors, center, corners, center.normalized(), color, true)
+		_append_cell_triangles(vertices, normals, colors, center, corners, center.normalized(), color, true, true)
 		_append_cell_lines(line_vertices, line_colors, corners, Color(0.04, 0.07, 0.09, 0.8))
 
 	return {
@@ -305,19 +309,34 @@ func _append_cell_triangles(
 	corners: PackedVector3Array,
 	fallback_normal: Vector3,
 	color: Color,
-	spherical_normals: bool
+	spherical_normals: bool,
+	planet_orientation: bool
 ) -> void:
 	for index in range(corners.size()):
 		var corner_a := corners[index]
 		var corner_b := corners[(index + 1) % corners.size()]
 		var normal := center.normalized() if spherical_normals else fallback_normal
 
-		vertices.append(center)
-		vertices.append(corner_a)
-		vertices.append(corner_b)
-		normals.append(normal)
-		normals.append(corner_a.normalized() if spherical_normals else normal)
-		normals.append(corner_b.normalized() if spherical_normals else normal)
+		var normal_a := corner_a.normalized() if spherical_normals else normal
+		var normal_b := corner_b.normalized() if spherical_normals else normal
+		var should_flip := flip_normals != planet_orientation
+		if should_flip:
+			normal = -normal
+			normal_a = -normal_a
+			normal_b = -normal_b
+			vertices.append(center)
+			vertices.append(corner_b)
+			vertices.append(corner_a)
+			normals.append(normal)
+			normals.append(normal_b)
+			normals.append(normal_a)
+		else:
+			vertices.append(center)
+			vertices.append(corner_a)
+			vertices.append(corner_b)
+			normals.append(normal)
+			normals.append(normal_a)
+			normals.append(normal_b)
 		colors.append(color)
 		colors.append(color)
 		colors.append(color)
